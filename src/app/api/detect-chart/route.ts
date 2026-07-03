@@ -88,12 +88,18 @@ async function detectChartArea(buffer: Buffer): Promise<CropBox> {
   }
   if (colLeft >= colRight) return FULL
 
-  // Konversi ke persen + padding 2%
+  // Konversi ke persen + padding.
+  // Kanan & bawah diberi padding lebih besar agar sumbu harga (label angka di
+  // kanan chart) dan sumbu waktu (bawah) IKUT terpotong ke dalam crop —
+  // label ini bukan pixel candle sehingga tidak terdeteksi loop di atas,
+  // padahal AI membutuhkannya untuk membaca level harga Entry/SL/TP.
   const pad = 2
+  const padAxisRight = 10  // kolom label harga (sumbu Y)
+  const padAxisBottom = 7  // baris label waktu (sumbu X)
   const y1 = Math.max(0, Math.round(rowTop / SIZE * 100) - pad)
-  const y2 = Math.min(100, Math.round(rowBot / SIZE * 100) + pad)
+  const y2 = Math.min(100, Math.round(rowBot / SIZE * 100) + padAxisBottom)
   const x1 = Math.max(0, Math.round(colLeft / SIZE * 100) - pad)
-  const x2 = Math.min(100, Math.round(colRight / SIZE * 100) + pad)
+  const x2 = Math.min(100, Math.round(colRight / SIZE * 100) + padAxisRight)
 
   // Sanity check
   if (x2 - x1 < 15 || y2 - y1 < 10) return FULL

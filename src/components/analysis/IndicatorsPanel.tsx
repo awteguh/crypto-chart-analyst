@@ -188,7 +188,7 @@ export function IndicatorsPanel({ readings }: Props) {
                     : 'text-yellow-400'
                 }`}
               >
-                EMA {e.period} — {e.relation}
+                EMA {e.period}{e.relation ? ` — ${e.relation}` : ''}
               </span>
             ))}
           </div>

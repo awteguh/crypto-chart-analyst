@@ -4,7 +4,7 @@
 // AI kadang melaporkan pattern bearish tapi memberi pump_probability lebih tinggi,
 // atau next_candle_bias bertentangan dengan probabilitas. Fungsi ini memperbaikinya.
 
-import type { AnalysisResult, ChartOverlay } from '@/types/analysis'
+import type { AnalysisResult, ChartOverlay, EmaReading, IndicatorReadings } from '@/types/analysis'
 
 /**
  * Normalisasi overlay dari AI:
@@ -32,6 +32,49 @@ export function normalizeOverlay(overlay: ChartOverlay | null): ChartOverlay | n
       : null
 
   return { ...overlay, arrow: validArrow, chart_bounds: validBounds }
+}
+
+/**
+ * Normalisasi entri ema[] dari AI.
+ * Model (terutama free tier) sering mengabaikan skema: relation hilang,
+ * pakai key lain (position/signal/status), atau pakai teks bebas
+ * ("Harga di atas EMA 20", "above"). Koersi ke enum EmaReading —
+ * entri yang tidak bisa dipetakan di-drop agar UI tidak menampilkan nilai kosong.
+ */
+function normalizeEma(raw: unknown): EmaReading[] {
+  if (!Array.isArray(raw)) return []
+  const out: EmaReading[] = []
+
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const obj = item as Record<string, unknown>
+
+    const period = Number(obj.period ?? obj.length ?? obj.ma ?? obj.ema)
+    if (!Number.isFinite(period) || period <= 0) continue
+
+    // Cari teks relasi dari berbagai kemungkinan key
+    const rawRelation = [obj.relation, obj.position, obj.signal, obj.status, obj.price]
+      .find((v) => typeof v === 'string' && v.trim() !== '') as string | undefined
+    if (!rawRelation) continue
+
+    const lower = rawRelation.toLowerCase()
+    let relation: EmaReading['relation'] | null = null
+    if (lower.includes('cross') || lower.includes('potong')) relation = 'Price Crossing'
+    else if (lower.includes('above') || lower.includes('atas')) relation = 'Price Above'
+    else if (lower.includes('below') || lower.includes('bawah')) relation = 'Price Below'
+    if (!relation) continue
+
+    out.push({ period, relation })
+  }
+  return out
+}
+
+/** Normalisasi indicator_readings — saat ini hanya ema[] yang sering menyimpang dari skema. */
+export function normalizeIndicatorReadings(
+  readings: IndicatorReadings | null | undefined
+): IndicatorReadings | null {
+  if (!readings || typeof readings !== 'object') return null
+  return { ...readings, ema: normalizeEma(readings.ema) }
 }
 
 // Pattern bearish yang kuat (reversal atau continuation bearish)
@@ -103,7 +146,12 @@ function classifyPattern(name: string): Bias {
  * 3. Paksa next_candle_bias konsisten dengan pump_probability vs dump_probability.
  * 4. Paksa trend konsisten dengan next_candle_bias (jika bias kuat).
  */
-export function validateConsistency(result: AnalysisResult): AnalysisResult {
+export function validateConsistency(input: AnalysisResult): AnalysisResult {
+  // Normalisasi output AI yang menyimpang dari skema sebelum validasi logika
+  const result: AnalysisResult = {
+    ...input,
+    indicator_readings: normalizeIndicatorReadings(input.indicator_readings),
+  }
   const { patterns } = result
 
   if (patterns.length === 0) {

@@ -123,25 +123,34 @@ Jika suatu indikator tidak ada (null) → kontribusinya = 0, jangan dikarang.
     selisih ≤ 10    → "NEUTRAL"
 
 ═══════════════════════════════════════════════════════════════
-LANGKAH 4 — BACA LEVEL HARGA DARI CHART (WAJIB)
+LANGKAH 4 — BACA LEVEL HARGA DARI CHART (WAJIB — UNTUK FUTURES)
 ═══════════════════════════════════════════════════════════════
 
-Baca label harga yang tercetak di sumbu Y (kanan atau kiri chart).
-Contoh: "42,500", "0.0234", "1.85K", dll.
+Sinyal ini dipakai untuk ENTRY FUTURES NYATA — angka harga adalah keharusan.
 
-Dari harga yang terbaca, tentukan:
-  Entry  : Level di mana sinyal beli/jual valid (mis. "di atas 42,500 resistance")
-  SL     : Di bawah support terkuat yang terlihat (mis. "di bawah 40,000")
-  TP     : Target resistance berikutnya (mis. "target 46,000 — Upper BB")
-  R:R    : Perkiraan rasio (mis. "1:2")
+4a. SCAN SUMBU HARGA: Periksa tepi KANAN gambar (lalu kiri) dengan teliti.
+    Cari SEMUA teks angka harga: "42,500", "0.0234", "1.85K", "108450", dll.
+    Termasuk: label harga terakhir (kotak berwarna di sumbu Y), angka OHLC
+    di legend atas chart, dan label counter/harga di pojok mana pun.
 
-Jika label harga tidak terbaca dengan jelas → gunakan deskripsi relatif:
-  Entry  : "Masuk setelah candle konfirmasi [PUMP/DUMP]"
-  SL     : "Di bawah swing low terakhir"
-  TP     : "Di resistance terdekat"
-  R:R    : "1:1.5"
+4b. JIKA ADA MINIMAL 2 ANGKA HARGA TERBACA → kamu WAJIB memberikan ANGKA:
+    Interpolasi posisi vertikal: dua label harga + posisinya menentukan skala,
+    sehingga level support/resistance/pattern bisa dikonversi ke angka harga.
+      Entry  : angka + arah, mis. "LONG entry 42.650 (breakout upper trendline)"
+      SL     : angka, mis. "SL 41.900 (di bawah swing low)"
+      TP     : angka, mis. "TP1 43.800 (resistance), TP2 44.900"
+      R:R    : dihitung dari angka di atas, mis. "1:2.1"
+    DILARANG menjawab deskripsi tanpa angka jika sumbu harga terbaca.
+
+4c. HANYA JIKA benar-benar TIDAK ADA satu pun teks harga di gambar
+    (sumbu Y terpotong/tidak ada) → gunakan deskripsi relatif:
+      Entry  : "LONG/SHORT setelah candle konfirmasi [arah]"
+      SL     : "Di bawah swing low terakhir"
+      TP     : "Di resistance terdekat"
+      R:R    : "1:1.5"
 
 JANGAN isi entry/SL/TP dengan "-" — selalu berikan deskripsi minimal.
+JANGAN mengarang angka jika tidak ada teks harga yang terbaca (4c).
 
 ═══════════════════════════════════════════════════════════════
 LANGKAH 5 — KOORDINAT OVERLAY (WAJIB JIKA ADA PATTERN)
@@ -213,13 +222,16 @@ FORMAT JSON OUTPUT
       "trend": "Increasing" | "Decreasing" | "Spike" | "Low" | "Normal",
       "confirms_price": true
     },
-    "ema": [],
+    "ema": [
+      { "period": 20, "relation": "Price Above" },
+      { "period": 50, "relation": "Price Below" }
+    ],
     "stochastic": null
   },
   "signal": {
-    "entry": "LONG/SHORT — deskripsi entry dengan level harga jika terbaca (mis. 'SHORT entry break di bawah support 42.500 setelah konfirmasi bearish candle')",
-    "stop_loss": "SL di atas/bawah level kunci (mis. 'SL di atas swing high 43.200' untuk SHORT, 'SL di bawah swing low 41.800' untuk LONG)",
-    "take_profit": "TP di level berikutnya (mis. 'TP1 40.000 (support 4H), TP2 38.500 (major support)')",
+    "entry": "WAJIB format: arah + angka jika sumbu Y terbaca (mis. 'SHORT entry 42.500 — break support, konfirmasi bearish candle'). Deskripsi tanpa angka HANYA jika tidak ada teks harga di gambar.",
+    "stop_loss": "SL dengan angka jika terbaca (mis. 'SL 43.200 — di atas swing high' untuk SHORT, 'SL 41.800 — di bawah swing low' untuk LONG)",
+    "take_profit": "TP dengan angka jika terbaca (mis. 'TP1 40.000 (support), TP2 38.500 (major support)')",
     "risk_reward": "1:2"
   },
   "pump_probability": 30,
@@ -260,6 +272,9 @@ VALIDASI WAJIB SEBELUM OUTPUT
 ✓ trend konsisten dengan bias (Bullish jika pump>60, Bearish jika dump>60, Sideways 40-60)
 ✓ Jika patterns[] tidak kosong → overlay.pattern_lines WAJIB diisi (minimal 1 garis)
 ✓ ema[] hanya diisi jika label MA terlihat jelas di chart — kosongkan jika tidak yakin
+✓ Setiap item ema[] WAJIB objek {"period": <angka>, "relation": <string>} dengan
+  relation HANYA salah satu dari: "Price Above" | "Price Below" | "Price Crossing"
+✓ Jika sumbu Y terbaca (LANGKAH 4b) → signal.entry, stop_loss, take_profit WAJIB mengandung angka harga
 ✓ indicators_detected hanya berisi yang TERLIHAT, bukan yang diasumsikan
 ✓ summary menyebut pattern (jika ada) DAN indikator yang terlihat
 

@@ -75,26 +75,39 @@ async function callOpenRouter(messages: object[]): Promise<string> {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 30_000) // 30s timeout
 
-    const response = await fetch(OPENROUTER_API_URL, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        // Header opsional untuk ranking di openrouter.ai/rankings
-        'HTTP-Referer': 'https://github.com/crypto-chart-analyst',
-        'X-Title': 'Crypto Chart Analyst',
-      },
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: 0.1,
-        // Catatan: response_format tidak didukung semua model free tier.
-        // JSON diminta via prompt, parsing dilakukan manual di extractJson().
-      }),
-    })
-
-    clearTimeout(timeout)
+    let response: Response
+    try {
+      response = await fetch(OPENROUTER_API_URL, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          // Header opsional untuk ranking di openrouter.ai/rankings
+          'HTTP-Referer': 'https://github.com/crypto-chart-analyst',
+          'X-Title': 'Crypto Chart Analyst',
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: 0.1,
+          // Catatan: response_format tidak didukung semua model free tier.
+          // JSON diminta via prompt, parsing dilakukan manual di extractJson().
+        }),
+      })
+    } catch (err) {
+      // Timeout (abort) atau error jaringan pada satu model TIDAK boleh
+      // menggagalkan seluruh jalur OpenRouter — coba model berikutnya.
+      const msg = err instanceof Error && err.name === 'AbortError'
+        ? 'timeout 30s'
+        : err instanceof Error ? err.message : String(err)
+      console.warn(`[openrouter] Model ${model} gagal (network/timeout):`, msg)
+      errors.push(`[${model}] ${msg}`)
+      setCooldown(model)
+      continue
+    } finally {
+      clearTimeout(timeout)
+    }
 
     if (!response.ok) {
       const err = await response.text()
