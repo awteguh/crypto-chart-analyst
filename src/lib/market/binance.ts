@@ -125,6 +125,33 @@ const snapshotCache = new Map<string, { at: number; snapshot: MarketSnapshot }>(
 const CACHE_TTL_MS = 30_000
 
 /**
+ * Ambil deret candle mentah (untuk render chart live di UI).
+ * Fallback futures → spot sama seperti getMarketSnapshot.
+ */
+export async function getMarketCandles(
+  symbolInput: string,
+  timeframe?: string
+): Promise<{ symbol: string; source: 'binance-futures' | 'binance-spot'; interval: string; candles: Candle[] }> {
+  const symbol = normalizeSymbol(symbolInput)
+  const interval = toBinanceInterval(timeframe)
+
+  let fetched: FetchedMarket
+  try {
+    fetched = await fetchFutures(symbol, interval)
+  } catch (futuresErr) {
+    try {
+      fetched = await fetchSpot(symbol, interval)
+    } catch (spotErr) {
+      const fMsg = futuresErr instanceof Error ? futuresErr.message : String(futuresErr)
+      const sMsg = spotErr instanceof Error ? spotErr.message : String(spotErr)
+      throw new Error(`Symbol ${symbol} tidak ditemukan — futures: ${fMsg} | spot: ${sMsg}`)
+    }
+  }
+
+  return { symbol, source: fetched.source, interval, candles: fetched.candles }
+}
+
+/**
  * Ambil snapshot pasar live untuk symbol + timeframe app.
  * Throw jika symbol tidak ditemukan di futures MAUPUN spot.
  */

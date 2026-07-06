@@ -212,6 +212,9 @@ export function validateConsistency(input: AnalysisResult): AnalysisResult {
     pump_probability: probs.pump,
     dump_probability: probs.dump,
     summary: typeof input.summary === 'string' ? input.summary : '',
+    // Hanya boolean eksplisit yang dipercaya — string "true"/nilai aneh dari
+    // model free-tier jangan sampai memicu (atau menyembunyikan) peringatan.
+    market_mismatch: typeof input.market_mismatch === 'boolean' ? input.market_mismatch : null,
   }
   const { patterns } = result
 

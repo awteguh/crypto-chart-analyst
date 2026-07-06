@@ -58,6 +58,18 @@ export function ResultCard({ result, imageUrl }: ResultCardProps) {
           <img src={imageUrl} alt="Chart" className="w-full rounded-xl object-cover max-h-48" />
         ))}
 
+      {/* Peringatan: chart di gambar tampaknya bukan symbol yang diketik */}
+      {result.market && result.market_mismatch === true && (
+        <div className="rounded-xl border border-red-500/40 bg-red-500/[0.08] px-3 py-2.5 text-[12px] leading-relaxed text-red-300">
+          <span className="font-bold">🚨 Symbol tidak cocok dengan gambar!</span>{' '}
+          Skala harga di chart berbeda jauh dari harga live{' '}
+          <b className="font-mono">{result.market.symbol}</b>. Angka Entry/SL/TP di bawah
+          mengikuti data <b className="font-mono">{result.market.symbol}</b> — bukan chart
+          di gambar. Periksa kembali symbol yang Anda ketik atau ganti screenshot,
+          lalu analisis ulang. <b>Jangan gunakan sinyal ini untuk entry.</b>
+        </div>
+      )}
+
       {/* Data pasar live (jika user memberi symbol) */}
       {result.market && <MarketDataPanel market={result.market} />}
 

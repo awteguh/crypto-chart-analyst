@@ -2,13 +2,14 @@
 
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import type { Timeframe } from '@/types/chart'
 import { DropZone } from '@/components/upload/DropZone'
 import { ChartPreview } from '@/components/upload/ChartPreview'
 import { MtfUploader } from '@/components/upload/MtfUploader'
 import { ResultCard } from '@/components/analysis/ResultCard'
 import { MtfSynthesisPanel } from '@/components/analysis/MtfSynthesis'
+import { LiveChart, type LiveChartCapture } from '@/components/livechart/LiveChart'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/Spinner'
 import { useAnalysis } from '@/hooks/useAnalysis'
@@ -16,7 +17,19 @@ import { useMtfAnalysis } from '@/hooks/useMtfAnalysis'
 import type { CropBox } from '@/types/crop'
 import { isMeaningfulCrop } from '@/types/crop'
 
-type Mode = 'single' | 'mtf'
+type Mode = 'single' | 'mtf' | 'live'
+
+const LIVE_TIMEFRAMES = ['15m', '1h', '4h', '1D'] as const
+
+/** Konversi PNG dataURL (hasil capture chart) menjadi File untuk pipeline analisis. */
+function dataUrlToFile(dataUrl: string, name: string): File {
+  const [meta, b64] = dataUrl.split(',')
+  const mime = meta.match(/data:(.*?);/)?.[1] ?? 'image/png'
+  const bin = atob(b64)
+  const arr = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i)
+  return new File([arr], name, { type: mime })
+}
 
 /**
  * Crop gambar di client-side menggunakan Canvas.
@@ -52,6 +65,32 @@ export default function Home() {
   // di server sebagai ground truth angka Entry/SL/TP
   const [symbol, setSymbol] = useState('')
 
+  // Preview validasi symbol (Enter / klik Cek) — umpan balik sebelum analisis
+  type SymbolCheck =
+    | { status: 'idle' }
+    | { status: 'checking' }
+    | { status: 'ok'; text: string }
+    | { status: 'error'; text: string }
+  const [symbolCheck, setSymbolCheck] = useState<SymbolCheck>({ status: 'idle' })
+
+  const checkSymbol = useCallback(async (value: string) => {
+    const s = value.trim()
+    if (!s) { setSymbolCheck({ status: 'idle' }); return }
+    setSymbolCheck({ status: 'checking' })
+    try {
+      const res = await fetch(`/api/market-preview?symbol=${encodeURIComponent(s)}`)
+      const data = await res.json()
+      if (!res.ok || data.error) throw new Error(data.error || 'gagal')
+      const src = data.source === 'binance-futures' ? 'Binance Futures' : 'Binance Spot'
+      const chg = data.change_24h_pct !== null && data.change_24h_pct !== undefined
+        ? ` · ${data.change_24h_pct >= 0 ? '+' : ''}${Number(data.change_24h_pct).toFixed(2)}% 24j`
+        : ''
+      setSymbolCheck({ status: 'ok', text: `${data.symbol} — ${data.price} (${src}${chg})` })
+    } catch {
+      setSymbolCheck({ status: 'error', text: 'Symbol tidak ditemukan di Binance — periksa penulisannya' })
+    }
+  }, [])
+
   // Single mode state
   const [singleFile, setSingleFile] = useState<File | null>(null)
   const { result, error, isLoading, analyze, reset } = useAnalysis()
@@ -69,6 +108,13 @@ export default function Home() {
     return () => { alive = false }
   }, [result, singleFile, cropBox])
 
+  // Live Chart mode state
+  const [liveTf, setLiveTf] = useState<string>('1h')
+  const [liveRefresh, setLiveRefresh] = useState(0) // increment → remount chart (refresh data)
+  const [liveChartReady, setLiveChartReady] = useState(false)
+  const [liveCapturedUrl, setLiveCapturedUrl] = useState<string | null>(null)
+  const liveCaptureRef = useRef<LiveChartCapture | null>(null)
+
   // MTF mode state
   const [mtfFiles, setMtfFiles] = useState<Partial<Record<Timeframe, File>>>({})
   const {
@@ -85,6 +131,8 @@ export default function Home() {
     setMtfFiles({})
     setCropBox(null)
     setCroppedImageUrl(null)
+    setLiveCapturedUrl(null)
+    setLiveChartReady(false)
     reset()
     resetMtf()
   }
@@ -96,6 +144,15 @@ export default function Home() {
   const handleMtfAnalyze = useCallback(() => {
     if (Object.keys(mtfFiles).length > 0) analyzeMtf(mtfFiles, symbol)
   }, [mtfFiles, analyzeMtf, symbol])
+
+  // Live Chart: capture render chart → PNG → pipeline analisis yang sama
+  const handleLiveAnalyze = useCallback(() => {
+    const dataUrl = liveCaptureRef.current?.capture()
+    if (!dataUrl) return
+    setLiveCapturedUrl(dataUrl)
+    const file = dataUrlToFile(dataUrl, `live-${symbol}-${liveTf}.png`)
+    analyze(file, liveTf, null, symbol)
+  }, [symbol, liveTf, analyze])
 
   // Deteksi jika analisis jatuh ke rule-based (tidak ada API key vision yang valid)
   const usedFallback =
@@ -172,6 +229,16 @@ export default function Home() {
         >
           📈 Multi-Timeframe (MTF)
         </button>
+        <button
+          onClick={() => handleModeChange('live')}
+          className={`flex-1 px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${
+            mode === 'live'
+              ? 'bg-gradient-to-r from-emerald-500/20 to-cyan-500/15 border border-emerald-500/30 text-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.15)]'
+              : 'text-slate-500 hover:text-slate-300'
+          }`}
+        >
+          ⚡ Live Chart
+        </button>
       </div>
 
       {/* Input Symbol — opsional, memicu data pasar live sebagai ground truth angka */}
@@ -181,7 +248,9 @@ export default function Home() {
           <input
             type="text"
             value={symbol}
-            onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+            onChange={(e) => { setSymbol(e.target.value.toUpperCase()); setSymbolCheck({ status: 'idle' }) }}
+            onKeyDown={(e) => { if (e.key === 'Enter') checkSymbol(symbol) }}
+            onBlur={() => { if (symbol && symbolCheck.status === 'idle') checkSymbol(symbol) }}
             placeholder="Symbol pair (opsional) — mis. BTCUSDT, SOL, PEPEUSDT"
             spellCheck={false}
             autoComplete="off"
@@ -189,7 +258,15 @@ export default function Home() {
           />
           {symbol && (
             <button
-              onClick={() => setSymbol('')}
+              onClick={() => checkSymbol(symbol)}
+              className="text-[10px] font-semibold text-emerald-400/90 bg-emerald-500/10 border border-emerald-500/25 rounded-md px-2 py-0.5 hover:bg-emerald-500/20 transition-colors"
+            >
+              {symbolCheck.status === 'checking' ? '…' : 'Cek'}
+            </button>
+          )}
+          {symbol && (
+            <button
+              onClick={() => { setSymbol(''); setSymbolCheck({ status: 'idle' }) }}
               className="text-slate-600 hover:text-slate-400 text-xs"
               aria-label="Hapus symbol"
             >
@@ -197,9 +274,20 @@ export default function Home() {
             </button>
           )}
         </div>
-        <p className="text-[10px] text-slate-600 mt-1 px-1">
-          Isi symbol agar Entry/SL/TP dihitung dari <span className="text-emerald-500/80 font-semibold">harga live Binance</span> (bukan pembacaan gambar). Kosongkan untuk analisis visual saja.
-        </p>
+        {symbolCheck.status === 'ok' && (
+          <p className="text-[10px] text-emerald-400 mt-1 px-1 font-mono">✓ {symbolCheck.text}</p>
+        )}
+        {symbolCheck.status === 'error' && (
+          <p className="text-[10px] text-rose-400 mt-1 px-1">✗ {symbolCheck.text}</p>
+        )}
+        {symbolCheck.status === 'checking' && (
+          <p className="text-[10px] text-slate-500 mt-1 px-1">⏳ Mengecek harga live…</p>
+        )}
+        {symbolCheck.status === 'idle' && (
+          <p className="text-[10px] text-slate-600 mt-1 px-1">
+            Isi symbol lalu tekan <span className="text-slate-400 font-semibold">Enter</span> untuk cek harga live. Saat dianalisis, Entry/SL/TP dihitung dari <span className="text-emerald-500/80 font-semibold">harga live Binance</span> (bukan pembacaan gambar). Kosongkan untuk analisis visual saja.
+          </p>
+        )}
       </div>
 
       {/* Single Mode */}
@@ -312,6 +400,94 @@ export default function Home() {
                 🔄 Analisis MTF Baru
               </Button>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Live Chart Mode */}
+      {mode === 'live' && (
+        <div className="space-y-4">
+          {symbol.trim() === '' ? (
+            <div className="p-6 text-center border border-dashed border-white/[0.1] rounded-xl">
+              <p className="text-slate-400 text-sm font-semibold mb-1">⚡ Mode Live Chart</p>
+              <p className="text-slate-600 text-xs">
+                Ketik symbol di kolom 📡 di atas (mis. <span className="font-mono text-slate-400">BTCUSDT</span>)
+                — chart langsung dirender dari data Binance, tanpa perlu screenshot.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Pilihan timeframe + refresh */}
+              <div className="flex items-center gap-1.5">
+                {LIVE_TIMEFRAMES.map((tf) => (
+                  <button
+                    key={tf}
+                    onClick={() => { setLiveTf(tf); setLiveChartReady(false); if (result) { reset(); setLiveCapturedUrl(null) } }}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all ${
+                      liveTf === tf
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                        : 'bg-white/[0.03] border-white/[0.06] text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    {tf}
+                  </button>
+                ))}
+                <button
+                  onClick={() => { setLiveRefresh((n) => n + 1); setLiveChartReady(false) }}
+                  className="ml-auto px-3 py-1.5 text-xs font-semibold rounded-lg border bg-white/[0.03] border-white/[0.06] text-slate-500 hover:text-slate-300 transition-all"
+                  title="Muat ulang data terbaru"
+                >
+                  ↻ Refresh
+                </button>
+              </div>
+
+              <LiveChart
+                key={`${symbol}-${liveTf}-${liveRefresh}`}
+                symbol={symbol}
+                timeframe={liveTf}
+                captureRef={liveCaptureRef}
+                onLoaded={(info) => setLiveChartReady(info !== null)}
+              />
+
+              {!result && (
+                <Button
+                  onClick={handleLiveAnalyze}
+                  isLoading={isLoading}
+                  disabled={!liveChartReady}
+                  className="w-full"
+                >
+                  🔍 Analisis {symbol} ({liveTf})
+                </Button>
+              )}
+
+              {isLoading && (
+                <div className="flex flex-col items-center gap-2 py-8">
+                  <Spinner size="lg" />
+                  <p className="text-gray-500 dark:text-gray-400 text-sm">
+                    Menganalisis chart live {symbol}...
+                  </p>
+                </div>
+              )}
+
+              {error && (
+                <div className="p-3 bg-red-100 dark:bg-red-900/30 border border-red-300 rounded-lg text-red-700 dark:text-red-300 text-sm">
+                  ❌ {error}
+                </div>
+              )}
+
+              {result && (
+                <div className="space-y-4">
+                  <ResultCard result={result} imageUrl={liveCapturedUrl ?? undefined} />
+                  <Button
+                    variant="secondary"
+                    onClick={() => { reset(); setLiveCapturedUrl(null); setLiveRefresh((n) => n + 1); setLiveChartReady(false) }}
+                    className="w-full"
+                  >
+                    🔄 Analisis Ulang (data terbaru)
+                  </Button>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

@@ -137,6 +137,9 @@ export interface AnalysisResult {
   // Snapshot data pasar live (Binance) yang dipakai sebagai ground truth angka —
   // diisi analyzer (bukan AI) jika user memberikan symbol. null/undefined = visual-only.
   market?: MarketSnapshot | null
+  // Diisi AI saat data pasar tersedia: true = skala harga di gambar jelas TIDAK
+  // cocok dengan harga live (kemungkinan chart coin lain) → UI tampilkan peringatan.
+  market_mismatch?: boolean | null
 }
 
 export interface MtfSynthesis {

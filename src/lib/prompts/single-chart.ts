@@ -21,9 +21,13 @@ ATURAN DATA PASAR:
 3. Gunakan nilai RSI/MACD/EMA di atas untuk skor Langkah 3 — lebih akurat dari
    pembacaan visual. Gambar chart tetap dipakai untuk pattern & struktur.
 4. LEWATI pembacaan sumbu Y di LANGKAH 4 — data di atas menggantikannya.
-5. Jika skala harga di gambar jelas TIDAK COCOK dengan data (kemungkinan chart
-   coin lain): tetap pakai DATA untuk semua angka, gambar hanya untuk pattern,
-   dan sebutkan ketidakcocokan ini di summary.
+5. VALIDASI KECOCOKAN (WAJIB): bandingkan label harga yang terlihat di sumbu Y
+   gambar dengan "Harga terakhir" di data. Tambahkan field ini di JSON output:
+     "market_mismatch": false   → skala cocok / sumbu Y tidak terbaca (default)
+     "market_mismatch": true    → skala harga gambar JELAS berbeda kelas
+                                  (mis. gambar ~0.68 tapi data ~2.400 — beda coin)
+   Jika true: tetap pakai DATA untuk semua angka, gambar hanya untuk pattern,
+   dan sebutkan ketidakcocokan ini di kalimat PERTAMA summary.
 `
     : ''
 
