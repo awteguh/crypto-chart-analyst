@@ -5,6 +5,7 @@ import type { AnalysisResult, MtfSynthesis } from '@/types/analysis'
 import { buildSingleChartPrompt } from '@/lib/prompts/single-chart'
 import { buildMtfSynthesisPrompt } from '@/lib/prompts/mtf-chart'
 import { validateConsistency, normalizeOverlay } from './validate'
+import { extractJson } from './json'
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -13,11 +14,13 @@ const client = new Anthropic({
 export async function analyzeWithClaude(
   imageBase64: string,
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp',
-  timeframe?: string
+  timeframe?: string,
+  marketBlock?: string
 ): Promise<AnalysisResult> {
   const message = await client.messages.create({
     model: 'claude-opus-4-8',
-    max_tokens: 2048,
+    // 4096: JSON output dengan overlay pattern_lines bisa panjang — 2048 berisiko terpotong
+    max_tokens: 4096,
     temperature: 0.1,
     messages: [
       {
@@ -33,7 +36,7 @@ export async function analyzeWithClaude(
           },
           {
             type: 'text',
-            text: buildSingleChartPrompt(timeframe),
+            text: buildSingleChartPrompt(timeframe, marketBlock),
           },
         ],
       },
@@ -41,13 +44,14 @@ export async function analyzeWithClaude(
   })
 
   const text = message.content[0].type === 'text' ? message.content[0].text : ''
-  const parsed = JSON.parse(text.trim())
+  const parsed = JSON.parse(extractJson(text))
 
   if (parsed.error) {
     throw new Error(parsed.error)
   }
 
   parsed.overlay = normalizeOverlay(parsed.overlay ?? null)
+  parsed.engine_used = 'claude-vision'
 
   return validateConsistency(parsed as AnalysisResult)
 }

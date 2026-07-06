@@ -12,6 +12,7 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData()
     const image = formData.get('image') as File | null
     const timeframe = formData.get('timeframe') as string | undefined
+    const symbol = (formData.get('symbol') as string | null) ?? undefined
 
     if (!image) {
       return NextResponse.json({ error: 'Gambar tidak ditemukan' }, { status: 400 })
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
       if (!isMeaningfulCrop(cropBox)) cropBox = null
     }
 
-    const result = await analyzeChart(image, timeframe || undefined, cropBox)
+    const result = await analyzeChart(image, timeframe || undefined, cropBox, symbol)
     return NextResponse.json(result)
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Analisis gagal'

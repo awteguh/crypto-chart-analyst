@@ -48,6 +48,10 @@ async function cropImageUrl(file: File, crop: CropBox | null): Promise<string> {
 export default function Home() {
   const [mode, setMode] = useState<Mode>('single')
 
+  // Symbol pair (opsional, dipakai kedua mode) — memicu fetch data pasar live
+  // di server sebagai ground truth angka Entry/SL/TP
+  const [symbol, setSymbol] = useState('')
+
   // Single mode state
   const [singleFile, setSingleFile] = useState<File | null>(null)
   const { result, error, isLoading, analyze, reset } = useAnalysis()
@@ -55,10 +59,14 @@ export default function Home() {
   // URL gambar yang sudah di-crop — ini yang ditampilkan di ResultCard
   const [croppedImageUrl, setCroppedImageUrl] = useState<string | null>(null)
 
-  // Saat result muncul, generate cropped image URL untuk ResultCard
+  // Saat result muncul, generate cropped image URL untuk ResultCard.
+  // Kasus "tidak ada result" ditangani derivasi saat render (ResultCard hanya
+  // tampil jika result ada) + reset eksplisit di handler — bukan setState sync di effect.
   useEffect(() => {
-    if (!result || !singleFile) { setCroppedImageUrl(null); return }
-    cropImageUrl(singleFile, cropBox).then(setCroppedImageUrl)
+    if (!result || !singleFile) return
+    let alive = true
+    cropImageUrl(singleFile, cropBox).then((u) => { if (alive) setCroppedImageUrl(u) })
+    return () => { alive = false }
   }, [result, singleFile, cropBox])
 
   // MTF mode state
@@ -76,17 +84,18 @@ export default function Home() {
     setSingleFile(null)
     setMtfFiles({})
     setCropBox(null)
+    setCroppedImageUrl(null)
     reset()
     resetMtf()
   }
 
   const handleSingleAnalyze = useCallback(() => {
-    if (singleFile) analyze(singleFile, undefined, cropBox)
-  }, [singleFile, analyze, cropBox])
+    if (singleFile) analyze(singleFile, undefined, cropBox, symbol)
+  }, [singleFile, analyze, cropBox, symbol])
 
   const handleMtfAnalyze = useCallback(() => {
-    if (Object.keys(mtfFiles).length > 0) analyzeMtf(mtfFiles)
-  }, [mtfFiles, analyzeMtf])
+    if (Object.keys(mtfFiles).length > 0) analyzeMtf(mtfFiles, symbol)
+  }, [mtfFiles, analyzeMtf, symbol])
 
   // Deteksi jika analisis jatuh ke rule-based (tidak ada API key vision yang valid)
   const usedFallback =
@@ -165,13 +174,42 @@ export default function Home() {
         </button>
       </div>
 
+      {/* Input Symbol — opsional, memicu data pasar live sebagai ground truth angka */}
+      <div className="mb-4">
+        <div className="flex items-center gap-2 bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2 focus-within:border-emerald-500/40 transition-colors">
+          <span className="text-sm">📡</span>
+          <input
+            type="text"
+            value={symbol}
+            onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+            placeholder="Symbol pair (opsional) — mis. BTCUSDT, SOL, PEPEUSDT"
+            spellCheck={false}
+            autoComplete="off"
+            className="flex-1 bg-transparent text-sm text-[#e2e8f0] placeholder:text-slate-600 outline-none font-mono tracking-wide"
+          />
+          {symbol && (
+            <button
+              onClick={() => setSymbol('')}
+              className="text-slate-600 hover:text-slate-400 text-xs"
+              aria-label="Hapus symbol"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+        <p className="text-[10px] text-slate-600 mt-1 px-1">
+          Isi symbol agar Entry/SL/TP dihitung dari <span className="text-emerald-500/80 font-semibold">harga live Binance</span> (bukan pembacaan gambar). Kosongkan untuk analisis visual saja.
+        </p>
+      </div>
+
       {/* Single Mode */}
       {mode === 'single' && (
         <div className="space-y-4">
           {singleFile ? (
             <ChartPreview
+              key={`${singleFile.name}-${singleFile.lastModified}-${singleFile.size}`}
               file={singleFile}
-              onRemove={() => { setSingleFile(null); setCropBox(null); reset() }}
+              onRemove={() => { setSingleFile(null); setCropBox(null); setCroppedImageUrl(null); reset() }}
               onCropChange={setCropBox}
             />
           ) : (

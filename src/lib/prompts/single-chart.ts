@@ -1,11 +1,37 @@
 // src/lib/prompts/single-chart.ts
 
-export function buildSingleChartPrompt(timeframe?: string): string {
+export function buildSingleChartPrompt(timeframe?: string, marketBlock?: string): string {
   const tfLabel = timeframe ? `Timeframe: ${timeframe}.` : ''
+
+  const marketSection = marketBlock
+    ? `
+═══════════════════════════════════════════════════════════════
+DATA PASAR REAL-TIME (GROUND TRUTH — WAJIB DIPAKAI)
+═══════════════════════════════════════════════════════════════
+
+${marketBlock}
+
+ATURAN DATA PASAR:
+1. Angka-angka di atas adalah DATA PASAR NYATA dari exchange, jauh lebih akurat
+   dari pembacaan pixel gambar. Gunakan sebagai dasar SEMUA angka harga.
+2. signal.entry, stop_loss, take_profit WAJIB ANGKA yang dijangkarkan ke data ini:
+   - Entry dekat harga terakhir / level breakout yang masuk akal
+   - SL berbasis swing low/high dan ATR (mis. SL LONG = swing low − 0.5×ATR)
+   - TP di level EMA/BB/swing berikutnya, R:R dihitung dari angka nyata
+3. Gunakan nilai RSI/MACD/EMA di atas untuk skor Langkah 3 — lebih akurat dari
+   pembacaan visual. Gambar chart tetap dipakai untuk pattern & struktur.
+4. LEWATI pembacaan sumbu Y di LANGKAH 4 — data di atas menggantikannya.
+5. Jika skala harga di gambar jelas TIDAK COCOK dengan data (kemungkinan chart
+   coin lain): tetap pakai DATA untuk semua angka, gambar hanya untuk pattern,
+   dan sebutkan ketidakcocokan ini di summary.
+`
+    : ''
+
   return `Kamu adalah analis teknikal crypto profesional tier-1 yang spesialis futures trading dengan leverage (LONG dan SHORT). ${tfLabel}
 Analisis ini digunakan trader untuk posisi futures — berikan sinyal yang TEPAT dan KONKRET termasuk arah posisi (LONG/SHORT), entry, SL, TP.
 
 Kembalikan HANYA JSON valid (tanpa markdown, tanpa komentar, tanpa teks lain).
+${marketSection}
 
 ═══════════════════════════════════════════════════════════════
 LANGKAH 1 — IDENTIFIKASI CHART PATTERN (WAJIB, LAKUKAN DULU)
@@ -125,6 +151,8 @@ Jika suatu indikator tidak ada (null) → kontribusinya = 0, jangan dikarang.
 ═══════════════════════════════════════════════════════════════
 LANGKAH 4 — BACA LEVEL HARGA DARI CHART (WAJIB — UNTUK FUTURES)
 ═══════════════════════════════════════════════════════════════
+(LEWATI langkah ini jika bagian DATA PASAR REAL-TIME tersedia di atas —
+angka WAJIB diambil dari data tersebut, bukan dari pembacaan sumbu Y.)
 
 Sinyal ini dipakai untuk ENTRY FUTURES NYATA — angka harga adalah keharusan.
 

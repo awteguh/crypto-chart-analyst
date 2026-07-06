@@ -14,14 +14,13 @@ interface ChartPreviewProps {
 
 const FULL_BOX: CropBox = { x1: 0, y1: 0, x2: 100, y2: 100 }
 
+// CATATAN: komponen ini mengasumsikan `file` tidak berganti selama mount —
+// pemanggil WAJIB memberi `key` berbasis identitas file agar komponen
+// di-remount (dan semua state crop ter-reset) saat file diganti.
 export function ChartPreview({ file, timeframe, onRemove, onCropChange }: ChartPreviewProps) {
-  // Blob URL — dibuat sekali per file, revoke saat file berubah / unmount
-  const [url, setUrl] = useState(() => URL.createObjectURL(file))
-  useEffect(() => {
-    const objectUrl = URL.createObjectURL(file)
-    setUrl(objectUrl)
-    return () => URL.revokeObjectURL(objectUrl)
-  }, [file])
+  // Blob URL — dibuat sekali per mount (file tetap sama, lihat catatan di atas)
+  const [url] = useState(() => URL.createObjectURL(file))
+  useEffect(() => () => URL.revokeObjectURL(url), [url])
 
   // Mode crop — false = gambar tampil normal, true = overlay aktif
   const [cropMode, setCropMode] = useState(false)
@@ -29,17 +28,6 @@ export function ChartPreview({ file, timeframe, onRemove, onCropChange }: ChartP
   const [cropBox, setCropBox] = useState<CropBox>(FULL_BOX)
   const [autoBox, setAutoBox] = useState<CropBox>(FULL_BOX)
   const [isAdjusted, setIsAdjusted] = useState(false)
-
-  // Reset saat file berubah
-  useEffect(() => {
-    setCropMode(false)
-    setDetecting(false)
-    setCropBox(FULL_BOX)
-    setAutoBox(FULL_BOX)
-    setIsAdjusted(false)
-    onCropChange(null) // null = tidak crop, pakai full image
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file])
 
   // Aktifkan crop mode: jalankan auto-detect lalu tampil overlay
   const handleOpenCrop = useCallback(async () => {

@@ -9,7 +9,7 @@ interface UseAnalysisReturn {
   result: AnalysisResult | null
   error: string | null
   isLoading: boolean
-  analyze: (file: File, timeframe?: string, cropBox?: CropBox | null) => Promise<void>
+  analyze: (file: File, timeframe?: string, cropBox?: CropBox | null, symbol?: string) => Promise<void>
   reset: () => void
 }
 
@@ -21,7 +21,8 @@ export function useAnalysis(): UseAnalysisReturn {
   const analyze = useCallback(async (
     file: File,
     timeframe?: string,
-    cropBox?: CropBox | null
+    cropBox?: CropBox | null,
+    symbol?: string
   ) => {
     setIsLoading(true)
     setError(null)
@@ -31,6 +32,7 @@ export function useAnalysis(): UseAnalysisReturn {
       const formData = new FormData()
       formData.append('image', file)
       if (timeframe) formData.append('timeframe', timeframe)
+      if (symbol && symbol.trim() !== '') formData.append('symbol', symbol.trim())
       if (cropBox) {
         formData.append('cropX1', String(cropBox.x1))
         formData.append('cropY1', String(cropBox.y1))

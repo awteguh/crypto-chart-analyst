@@ -10,7 +10,7 @@ interface UseMtfAnalysisReturn {
   response: MtfAnalysisResponse | null
   error: string | null
   isLoading: boolean
-  analyze: (files: Partial<Record<Timeframe, File>>) => Promise<void>
+  analyze: (files: Partial<Record<Timeframe, File>>, symbol?: string) => Promise<void>
   reset: () => void
 }
 
@@ -19,13 +19,14 @@ export function useMtfAnalysis(): UseMtfAnalysisReturn {
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
-  const analyze = useCallback(async (files: Partial<Record<Timeframe, File>>) => {
+  const analyze = useCallback(async (files: Partial<Record<Timeframe, File>>, symbol?: string) => {
     setIsLoading(true)
     setError(null)
     setResponse(null)
 
     try {
       const formData = new FormData()
+      if (symbol && symbol.trim() !== '') formData.append('symbol', symbol.trim())
       const tfMap: Record<Timeframe, string> = {
         '15m': '15m',
         '1h': '1h',

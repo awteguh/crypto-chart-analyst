@@ -1,6 +1,7 @@
 // src/lib/prompts/mtf-chart.ts
 
 import type { AnalysisResult } from '@/types/analysis'
+import { formatMarketBlock } from '@/lib/market/binance'
 
 // Bobot per timeframe — TF besar lebih dominan
 const TF_WEIGHT: Record<string, number> = {
@@ -124,15 +125,32 @@ export function buildMtfSynthesisPrompt(
   const entries = Object.entries(results).filter(([, r]) => r != null) as [string, AnalysisResult][]
   const { weightedPump, weightedDump } = calcWeightedProbability(entries)
 
-  const tfBlock = entries
-    .sort((a, b) => getWeight(b[0]) - getWeight(a[0])) // urut TF besar dulu
+  const sorted = entries.sort((a, b) => getWeight(b[0]) - getWeight(a[0])) // urut TF besar dulu
+  const tfBlock = sorted
     .map(([tf, r]) => formatTimeframe(tf, r, getWeight(tf)))
     .join('\n')
+
+  // Data pasar live — ambil dari TF dengan snapshot (semua TF share symbol yang sama;
+  // pakai TF terkecil agar indikator paling responsif terhadap harga saat ini)
+  const withMarket = [...sorted].reverse().find(([, r]) => r.market)
+  const marketSection = withMarket?.[1].market
+    ? `
+═══════════════════════════════════════════════════════════════
+DATA PASAR LIVE (GROUND TRUTH — dari exchange, bukan gambar)
+═══════════════════════════════════════════════════════════════
+
+${formatMarketBlock(withMarket[1].market)}
+
+recommended_signal WAJIB memakai ANGKA berbasis harga live di atas —
+entry dekat harga terakhir/level breakout, SL berbasis swing/ATR, TP di level berikutnya.
+`
+    : ''
 
   return `Kamu adalah analis teknikal crypto senior tier-1 yang ahli konfluensi multi-timeframe.
 
 Berikut data LENGKAP per timeframe (sudah diurutkan dari TF terbesar ke terkecil):
 ${tfBlock}
+${marketSection}
 
 ═══════════════════════════════════════════════════════════════
 DATA PRE-KALKULASI (gunakan sebagai dasar probabilitas)

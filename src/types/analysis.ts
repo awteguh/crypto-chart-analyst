@@ -1,5 +1,7 @@
 // src/types/analysis.ts
 
+import type { MarketSnapshot } from './market'
+
 export interface Pattern {
   name: string
   confidence: number // 0-100
@@ -132,6 +134,9 @@ export interface AnalysisResult {
   summary: string
   engine_used: 'claude-vision' | 'gemini-vision' | 'openrouter-vision' | 'rule-based'
   overlay: ChartOverlay | null // koordinat garis pattern untuk digambar di atas chart
+  // Snapshot data pasar live (Binance) yang dipakai sebagai ground truth angka —
+  // diisi analyzer (bukan AI) jika user memberikan symbol. null/undefined = visual-only.
+  market?: MarketSnapshot | null
 }
 
 export interface MtfSynthesis {

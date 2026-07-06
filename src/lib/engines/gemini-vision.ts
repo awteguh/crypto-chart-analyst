@@ -5,6 +5,7 @@ import type { AnalysisResult, MtfSynthesis } from '@/types/analysis'
 import { buildSingleChartPrompt } from '@/lib/prompts/single-chart'
 import { buildMtfSynthesisPrompt } from '@/lib/prompts/mtf-chart'
 import { validateConsistency, normalizeOverlay } from './validate'
+import { extractJson } from './json'
 
 // gemini-2.0-flash & gemini-1.5-flash: dihapus dari API (June 2026).
 // gemini-2.5-flash-lite: paling murah, free quota, sering 503 karena overload.
@@ -31,25 +32,11 @@ function getClient(): GoogleGenAI {
   return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY })
 }
 
-// Ambil teks JSON dari respons Gemini, buang pembungkus markdown ```json jika ada.
-function extractJson(text: string): string {
-  let t = text.trim()
-  if (t.startsWith('```')) {
-    t = t.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
-  }
-  // Ambil dari kurung kurawal pertama sampai terakhir (jaga-jaga ada teks lain)
-  const first = t.indexOf('{')
-  const last = t.lastIndexOf('}')
-  if (first !== -1 && last !== -1) {
-    t = t.slice(first, last + 1)
-  }
-  return t.trim()
-}
-
 export async function analyzeWithGemini(
   imageBase64: string,
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp',
-  timeframe?: string
+  timeframe?: string,
+  marketBlock?: string
 ): Promise<AnalysisResult> {
   const ai = getClient()
   const errors: string[] = []
@@ -70,7 +57,7 @@ export async function analyzeWithGemini(
             role: 'user',
             parts: [
               { inlineData: { mimeType, data: imageBase64 } },
-              { text: buildSingleChartPrompt(timeframe) },
+              { text: buildSingleChartPrompt(timeframe, marketBlock) },
             ],
           },
         ],

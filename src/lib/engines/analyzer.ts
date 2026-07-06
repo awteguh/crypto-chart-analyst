@@ -3,7 +3,9 @@
 import sharp from 'sharp'
 import type { AnalysisResult } from '@/types/analysis'
 import type { CropBox } from '@/types/crop'
+import type { MarketSnapshot } from '@/types/market'
 import { isMeaningfulCrop } from '@/types/crop'
+import { getMarketSnapshot, formatMarketBlock } from '@/lib/market/binance'
 import { analyzeWithClaude } from './claude-vision'
 import { analyzeWithGemini } from './gemini-vision'
 import { analyzeWithOpenRouter } from './openrouter-vision'
@@ -49,7 +51,8 @@ async function cropBuffer(buffer: Buffer, box: CropBox): Promise<Buffer> {
 export async function analyzeChart(
   file: File,
   timeframe?: string,
-  cropBox?: CropBox | null
+  cropBox?: CropBox | null,
+  symbol?: string
 ): Promise<AnalysisResult> {
   const mimeType = getMimeType(file)
   let buffer: Buffer = Buffer.from(await file.arrayBuffer()) as Buffer
@@ -61,12 +64,26 @@ export async function analyzeChart(
     effectiveMime = 'image/png' // cropBuffer selalu output PNG
   }
 
+  // Data pasar live (opsional) — ground truth angka untuk sinyal futures.
+  // Kegagalan fetch TIDAK menggagalkan analisis: lanjut visual-only.
+  let market: MarketSnapshot | null = null
+  if (symbol && symbol.trim() !== '') {
+    try {
+      market = await getMarketSnapshot(symbol, timeframe)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      console.warn(`[analyzer] Data pasar gagal untuk "${symbol}":`, msg)
+    }
+  }
+  const marketBlock = market ? formatMarketBlock(market) : undefined
+
   const base64 = buffer.toString('base64')
   const engineErrors: string[] = []
 
   if (process.env.OPENROUTER_API_KEY) {
     try {
-      return await analyzeWithOpenRouter(base64, effectiveMime, timeframe)
+      const result = await analyzeWithOpenRouter(base64, effectiveMime, timeframe, marketBlock)
+      return { ...result, market }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       console.warn('[analyzer] OpenRouter Vision gagal:', msg)
@@ -76,7 +93,8 @@ export async function analyzeChart(
 
   if (process.env.GEMINI_API_KEY) {
     try {
-      return await analyzeWithGemini(base64, effectiveMime, timeframe)
+      const result = await analyzeWithGemini(base64, effectiveMime, timeframe, marketBlock)
+      return { ...result, market }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       console.warn('[analyzer] Gemini Vision gagal:', msg)
@@ -86,7 +104,8 @@ export async function analyzeChart(
 
   if (process.env.ANTHROPIC_API_KEY) {
     try {
-      return await analyzeWithClaude(base64, effectiveMime, timeframe)
+      const result = await analyzeWithClaude(base64, effectiveMime, timeframe, marketBlock)
+      return { ...result, market }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       console.warn('[analyzer] Claude Vision gagal:', msg)
@@ -99,5 +118,5 @@ export async function analyzeChart(
   if (engineErrors.length > 0) {
     result.summary = `[Fallback rule-based] Engine AI gagal — ${engineErrors.join(' | ')}. Periksa console server untuk detail.`
   }
-  return result
+  return { ...result, market }
 }

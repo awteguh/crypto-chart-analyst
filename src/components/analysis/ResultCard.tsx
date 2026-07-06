@@ -10,6 +10,7 @@ import { SignalSummary } from './SignalSummary'
 import { ChartOverlayView } from './ChartOverlay'
 import { PatternReference } from './PatternReference'
 import { IndicatorsPanel } from './IndicatorsPanel'
+import { MarketDataPanel } from './MarketDataPanel'
 
 interface ResultCardProps {
   result: AnalysisResult
@@ -56,6 +57,9 @@ export function ResultCard({ result, imageUrl }: ResultCardProps) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={imageUrl} alt="Chart" className="w-full rounded-xl object-cover max-h-48" />
         ))}
+
+      {/* Data pasar live (jika user memberi symbol) */}
+      {result.market && <MarketDataPanel market={result.market} />}
 
       {/* Pump/Dump Meter */}
       <PumpDumpMeter

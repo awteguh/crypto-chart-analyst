@@ -12,6 +12,7 @@ const TF_KEYS = ['15m', '1h', '4h', '1d'] as const
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData()
+    const symbol = (formData.get('symbol') as string | null) ?? undefined
 
     const uploadedFiles: Array<{ key: string; displayTf: string; file: File }> = []
 
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
 
     // Analisis semua TF secara paralel
     const analysisResults = await Promise.all(
-      uploadedFiles.map(({ file, displayTf }) => analyzeChart(file, displayTf))
+      uploadedFiles.map(({ file, displayTf }) => analyzeChart(file, displayTf, null, symbol))
     )
 
     const results: Partial<Record<string, AnalysisResult>> = {}

@@ -4,7 +4,15 @@
 // AI kadang melaporkan pattern bearish tapi memberi pump_probability lebih tinggi,
 // atau next_candle_bias bertentangan dengan probabilitas. Fungsi ini memperbaikinya.
 
-import type { AnalysisResult, ChartOverlay, EmaReading, IndicatorReadings } from '@/types/analysis'
+import type {
+  AnalysisResult,
+  ChartOverlay,
+  EmaReading,
+  IndicatorReadings,
+  Pattern,
+  SRLevel,
+  TradeSignal,
+} from '@/types/analysis'
 
 /**
  * Normalisasi overlay dari AI:
@@ -77,6 +85,48 @@ export function normalizeIndicatorReadings(
   return { ...readings, ema: normalizeEma(readings.ema) }
 }
 
+function normalizePatterns(raw: unknown): Pattern[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter(
+    (p): p is Pattern => !!p && typeof p === 'object' && typeof (p as Pattern).name === 'string'
+  ).map((p) => ({
+    ...p,
+    confidence: Number.isFinite(Number(p.confidence)) ? Number(p.confidence) : 50,
+    location: p.location === 'historical' ? 'historical' : 'recent',
+  }))
+}
+
+function normalizeSR(raw: unknown): SRLevel[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter(
+    (s): s is SRLevel =>
+      !!s && typeof s === 'object' &&
+      ((s as SRLevel).type === 'Support' || (s as SRLevel).type === 'Resistance')
+  )
+}
+
+function normalizeSignal(raw: unknown): TradeSignal {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const str = (v: unknown): string => (typeof v === 'string' && v.trim() !== '' ? v : '-')
+  return {
+    entry: str(obj.entry),
+    stop_loss: str(obj.stop_loss),
+    take_profit: str(obj.take_profit),
+    risk_reward: str(obj.risk_reward),
+  }
+}
+
+/** Koersi probabilitas ke pasangan angka valid yang berjumlah 100. */
+function normalizeProbabilities(pump: unknown, dump: unknown): { pump: number; dump: number } {
+  let p = Number(pump)
+  if (!Number.isFinite(p)) {
+    const d = Number(dump)
+    p = Number.isFinite(d) ? 100 - d : 50
+  }
+  p = Math.max(0, Math.min(100, Math.round(p)))
+  return { pump: p, dump: 100 - p }
+}
+
 // Pattern bearish yang kuat (reversal atau continuation bearish)
 const BEARISH_PATTERNS = [
   'double top', 'triple top',
@@ -147,10 +197,21 @@ function classifyPattern(name: string): Bias {
  * 4. Paksa trend konsisten dengan next_candle_bias (jika bias kuat).
  */
 export function validateConsistency(input: AnalysisResult): AnalysisResult {
-  // Normalisasi output AI yang menyimpang dari skema sebelum validasi logika
+  // Normalisasi output AI yang menyimpang dari skema sebelum validasi logika —
+  // model free-tier bisa menghilangkan field, mengirim string alih-alih array, dll.
+  const probs = normalizeProbabilities(input.pump_probability, input.dump_probability)
   const result: AnalysisResult = {
     ...input,
+    patterns: normalizePatterns(input.patterns),
+    support_resistance: normalizeSR(input.support_resistance),
+    indicators_detected: Array.isArray(input.indicators_detected)
+      ? input.indicators_detected.filter((s): s is string => typeof s === 'string')
+      : [],
+    signal: normalizeSignal(input.signal),
     indicator_readings: normalizeIndicatorReadings(input.indicator_readings),
+    pump_probability: probs.pump,
+    dump_probability: probs.dump,
+    summary: typeof input.summary === 'string' ? input.summary : '',
   }
   const { patterns } = result
 

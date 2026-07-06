@@ -6,6 +6,7 @@ import type { AnalysisResult, MtfSynthesis } from '@/types/analysis'
 import { buildSingleChartPrompt } from '@/lib/prompts/single-chart'
 import { buildMtfSynthesisPrompt } from '@/lib/prompts/mtf-chart'
 import { validateConsistency, normalizeOverlay } from './validate'
+import { extractJson } from './json'
 
 // Model list — gratis dan mendukung vision (image input).
 // "openrouter/free" = router otomatis OpenRouter, pilih model gratis yang tersedia saat itu.
@@ -41,20 +42,6 @@ function getModels(): string[] {
   const envModel = process.env.OPENROUTER_MODEL
   if (envModel) return [envModel, ...VISION_MODELS_FREE.filter((m) => m !== envModel)]
   return VISION_MODELS_FREE
-}
-
-// Ambil JSON dari respons, buang pembungkus markdown ```json jika ada.
-function extractJson(text: string): string {
-  let t = text.trim()
-  if (t.startsWith('```')) {
-    t = t.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
-  }
-  const first = t.indexOf('{')
-  const last = t.lastIndexOf('}')
-  if (first !== -1 && last !== -1) {
-    t = t.slice(first, last + 1)
-  }
-  return t.trim()
 }
 
 // Coba tiap model secara berurutan. Jika model rate-limited (429/503), lanjut ke berikutnya.
@@ -136,7 +123,8 @@ async function callOpenRouter(messages: object[]): Promise<string> {
 export async function analyzeWithOpenRouter(
   imageBase64: string,
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp',
-  timeframe?: string
+  timeframe?: string,
+  marketBlock?: string
 ): Promise<AnalysisResult> {
   const text = await callOpenRouter([
     {
@@ -148,7 +136,7 @@ export async function analyzeWithOpenRouter(
         },
         {
           type: 'text',
-          text: buildSingleChartPrompt(timeframe),
+          text: buildSingleChartPrompt(timeframe, marketBlock),
         },
       ],
     },

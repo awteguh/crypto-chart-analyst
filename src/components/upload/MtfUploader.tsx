@@ -20,6 +20,7 @@ export function MtfUploader({ files, onFile, onRemove }: MtfUploaderProps) {
         <div key={tf}>
           {files[tf] ? (
             <ChartPreview
+              key={`${files[tf]!.name}-${files[tf]!.lastModified}-${files[tf]!.size}`}
               file={files[tf]!}
               timeframe={tf}
               onRemove={() => onRemove(tf)}
