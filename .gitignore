@@ -46,6 +46,7 @@ next-env.d.ts
 docs/superpowers/
 
 # build output logs
+build-out.txt
 build-output.txt
 build2-output.txt
 dev-server.log
