@@ -11,7 +11,15 @@ import { extractJson } from './json'
 // gemini-2.5-flash-lite: paling murah, free quota, sering 503 karena overload.
 // gemini-2.5-flash: lebih stabil, free quota ~20 req/day, dipakai saat lite 503.
 // Urutan: coba lite dulu (lebih murah), fallback ke flash jika 503/UNAVAILABLE.
-const MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash']
+const DEFAULT_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.5-flash']
+
+// Override via env GEMINI_MODEL (mis. model 3.x jika tersedia di API akun Anda) —
+// model env dicoba paling depan, default tetap jadi fallback.
+function getModels(): string[] {
+  const envModel = process.env.GEMINI_MODEL
+  if (envModel) return [envModel, ...DEFAULT_MODELS.filter((m) => m !== envModel)]
+  return DEFAULT_MODELS
+}
 
 // Cooldown sederhana per model — hindari spam model yang sedang down.
 // Key: model name, Value: timestamp ketika model gagal terakhir kali.
@@ -41,7 +49,7 @@ export async function analyzeWithGemini(
   const ai = getClient()
   const errors: string[] = []
 
-  for (const model of MODELS) {
+  for (const model of getModels()) {
     // Skip model yang sedang cooldown (baru gagal 503 dalam 1 menit terakhir)
     if (isOnCooldown(model)) {
       console.warn(`[gemini] Skipping ${model} (cooldown aktif)`)
@@ -99,7 +107,7 @@ export async function synthesizeMtfWithGemini(
   const ai = getClient()
   const errors: string[] = []
 
-  for (const model of MODELS) {
+  for (const model of getModels()) {
     if (isOnCooldown(model)) {
       errors.push(`[${model}] cooldown — skip`)
       continue
